@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#2d1b4e" />
+    <meta name="description" content="Registre sua rotina, acompanhe o que planejou e feche o dia com uma reflexão." />
+    <title>Pluto — seu dia em perspectiva</title>
+    <link rel="icon" href="logo/pluto-color.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="logo/pluto-color-2048.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6" height="6" rx="1.7"/><rect x="14.5" y="3.5" width="6" height="6" rx="1.7"/><rect x="3.5" y="14.5" width="6" height="6" rx="1.7"/><rect x="14.5" y="14.5" width="6" height="6" rx="1.7"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.7-3.5 3.1-5.5 7-5.5s6.3 2 7 5.5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.2 4.2L19 7"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.1 4.1l1.4 1.4m13 13 1.4 1.4M2.5 12h2m15 0h2M4.1 19.9l1.4-1.4m13-13 1.4-1.4"/></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7.2 18.5h10a4.3 4.3 0 0 0 .3-8.6 5.8 5.8 0 0 0-11.1-1.5 5.1 5.1 0 0 0 .8 10.1Z"/><path d="M12 11v6m-2.5-2.5L12 17l2.5-2.5"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2.4"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-4.5 3.2 2.8 3.3-3 4.5 4"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h7M8 10h5"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.2 13.8 1.1 1.7-1.7 2.9-2-.4a7.8 7.8 0 0 1-1.6.9l-.6 1.9h-3.4l-.6-1.9a7.8 7.8 0 0 1-1.6-.9l-2 .4-1.7-2.9 1.1-1.7a7.1 7.1 0 0 1 0-1.8l-1.1-1.7 1.7-2.9 2 .4a7.8 7.8 0 0 1 1.6-.9l.6-1.9h3.4l.6 1.9a7.8 7.8 0 0 1 1.6.9l2-.4 1.7 2.9-1.1 1.7a7.1 7.1 0 0 1 0 1.8Z"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9 7V4.5h6V7m2.5 0-.8 13h-9.4L6.5 7m3.5 3v6m4-6v6"/></symbol>
+    </svg>
+
+    <section class="auth-screen" id="auth-screen" aria-label="Acesso ao Pluto">
+      <div class="auth-composition">
+        <section class="auth-visual" aria-labelledby="auth-brand-title">
+          <span class="auth-brand"><img src="logo/pluto-inverse.svg" alt="Pluto" /></span>
+          <div class="auth-orbit auth-orbit-a"></div><div class="auth-orbit auth-orbit-b"></div>
+          <div class="auth-planet"></div><div class="auth-moon"></div>
+          <span class="auth-star auth-star-a">✳</span><span class="auth-star auth-star-b">·</span><span class="auth-star auth-star-c">·</span>
+          <div class="auth-visual-copy">
+            <p class="auth-visual-kicker">DIÁRIO PESSOAL</p>
+            <h1 id="auth-brand-title">Seu dia também merece ser lembrado.</h1>
+            <p>Registre o que fez, o que mudou e o que quer levar para amanhã.</p>
+          </div>
+          <span class="auth-visual-index">PLUTO <i>·</i> 01</span>
+        </section>
+
+        <section class="auth-panel" aria-labelledby="auth-title">
+          <span class="auth-mobile-brand"><img src="logo/pluto-color.svg" alt="Pluto" /></span>
+          <div class="auth-content">
+            <p class="auth-eyebrow">SEU ESPAÇO PESSOAL</p>
+            <h2 id="auth-title">Entre no seu Pluto</h2>
+            <p class="auth-description" id="auth-description">Acompanhe sua rotina e volte aos seus registros quando quiser.</p>
+
+            <div class="auth-switch" id="auth-switch" role="tablist" aria-label="Acesso à conta">
+              <button class="is-active" type="button" data-auth-mode="login" role="tab" aria-selected="true">Entrar</button>
+              <button type="button" data-auth-mode="signup" role="tab" aria-selected="false">Criar conta</button>
+            </div>
+
+            <p class="auth-feedback" id="auth-feedback" role="status" aria-live="polite" hidden></p>
+            <form class="auth-form" id="auth-form">
+              <div class="auth-field" id="auth-name-group" hidden>
+                <label for="auth-name">Como quer ser chamado?</label>
+                <input id="auth-name" name="name" type="text" maxlength="40" autocomplete="name" placeholder="Seu nome" />
+              </div>
+              <div class="auth-field">
+                <label for="auth-email">E-mail</label>
+                <input id="auth-email" name="email" type="email" autocomplete="email" placeholder="voce@email.com" required />
+              </div>
+              <div class="auth-field" id="auth-password-group">
+                <label for="auth-password">Senha</label>
+                <input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" placeholder="Pelo menos 8 caracteres" required />
+              </div>
+              <button class="auth-forgot" id="auth-forgot" type="button">Esqueci minha senha</button>
+              <button class="button button-primary auth-submit" id="auth-submit" type="submit">Entrar</button>
+              <button class="auth-back-login" id="auth-back-login" type="button" hidden>Voltar para entrar</button>
+            </form>
+
+            <div class="auth-divider"><span>ou</span></div>
+            <button class="button button-soft auth-local" id="continue-local" type="button">Continuar sem conta</button>
+            <p class="auth-footnote">Sem conta, seus registros ficam neste aparelho. A sincronização será ativada ao conectar o Supabase.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <div class="app-shell" id="app-shell" hidden>
+      <aside class="sidebar" aria-label="Navegação principal">
+        <a class="brand-link" href="#inicio" aria-label="Pluto, início">
+          <img src="logo/pluto-inverse.svg" alt="Pluto" />
+        </a>
+        <nav class="side-nav">
+          <button class="nav-item is-active" type="button" data-view="today" aria-current="page" aria-label="Meu dia">
+            <svg><use href="#i-grid"></use></svg><span>Meu dia</span>
+          </button>
+          <button class="nav-item" type="button" data-view="history" aria-label="Histórico">
+            <svg><use href="#i-calendar"></use></svg><span>Histórico</span>
+          </button>
+          <button class="nav-item" type="button" data-view="profile" aria-label="Meu perfil">
+            <svg><use href="#i-user"></use></svg><span>Meu perfil</span>
+          </button>
+        </nav>
+        <div class="sidebar-bottom">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span class="sidebar-note">Salvo neste aparelho</span>
+          <button class="avatar-button" type="button" data-view="profile" aria-label="Abrir meu perfil">P</button>
+        </div>
+      </aside>
+
+      <main class="app-main" id="inicio">
+        <header class="topbar">
+          <a class="brand-mobile" href="#inicio" aria-label="Pluto, início"><img src="logo/pluto-color.svg" alt="Pluto" /></a>
+          <div class="topbar-date"><svg><use href="#i-calendar"></use></svg><span id="topbar-date">Hoje</span></div>
+          <div class="topbar-actions">
+            <button class="install-button" id="install-app" type="button" hidden><svg><use href="#i-arrow"></use></svg><span>Instalar app</span></button>
+            <button class="topbar-profile" type="button" data-view="profile"><span class="avatar-small" id="top-avatar">P</span><span id="top-name">Meu espaço</span><svg><use href="#i-chevron"></use></svg></button>
+          </div>
+        </header>
+
+        <section class="view-section is-visible" id="view-today" aria-labelledby="page-title">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow" id="date-eyebrow">SEU DIÁRIO PESSOAL</p>
+              <h1 id="page-title">Seu dia em perspectiva</h1>
+              <p class="page-subtitle">Registre o que acontece. À noite, compare o que planejou com o que viveu.</p>
+            </div>
+            <button class="button button-primary" type="button" data-open="moment-dialog"><svg><use href="#i-plus"></use></svg><span>Registrar momento</span></button>
+          </div>
+
+          <div class="week-strip" id="week-strip" aria-label="Escolher dia"></div>
+
+          <div class="dashboard-grid">
+            <aside class="left-column">
+              <section class="profile-card panel">
+                <div class="profile-cover" id="profile-cover">
+                  <div class="cover-orbit cover-orbit-one"></div><div class="cover-orbit cover-orbit-two"></div><div class="cover-planet"></div>
+                  <button class="cover-upload" type="button" data-upload="cover-upload" aria-label="Adicionar foto de capa"><svg><use href="#i-image"></use></svg></button>
+                  <input id="cover-upload" class="visually-hidden" type="file" accept="image/*" />
+                </div>
+                <div class="profile-body">
+                  <div class="profile-line">
+                    <button class="profile-avatar" type="button" data-upload="profile-upload" aria-label="Adicionar foto de perfil"><span id="profile-initials">P</span><img id="profile-photo" alt="" hidden /><span class="avatar-edit"><svg><use href="#i-image"></use></svg></span></button>
+                    <input id="profile-upload" class="visually-hidden" type="file" accept="image/*" />
+                    <div class="profile-name-wrap"><p class="profile-kicker">SEU ESPAÇO</p><h2 id="profile-name">Meu espaço</h2></div>
+                    <button class="icon-button profile-edit" type="button" data-view="profile" aria-label="Editar perfil"><svg><use href="#i-gear"></use></svg></button>
+                  </div>
+                  <p class="profile-note" id="profile-note">Um registro seu, para você voltar quando quiser.</p>
+                  <div class="profile-divider"></div>
+                  <div class="profile-meta"><span class="meta-mark"><svg><use href="#i-book"></use></svg></span><span>Diário pessoal</span><span class="meta-status">privado</span></div>
+                </div>
+              </section>
+
+              <section class="week-card panel">
+                <div class="panel-heading compact-heading"><div><p class="eyebrow">RITMO DA SEMANA</p><h2>Seus dias</h2></div><svg class="heading-icon"><use href="#i-calendar"></use></svg></div>
+                <div class="week-summary" id="week-summary"><strong>0</strong><span>dias registrados</span></div>
+                <div class="week-dots" id="week-dots" aria-label="Dias com registros"></div>
+              </section>
+            </aside>
+
+            <div class="center-column">
+              <section class="day-cover" id="day-cover">
+                <div class="day-cover-art" aria-hidden="true"><span class="art-star art-star-one">✳</span><span class="art-star art-star-two">·</span><span class="art-orbit"></span><span class="art-moon"></span><span class="art-trail"></span></div>
+                <div class="day-cover-content">
+                  <div class="cover-date-line"><span class="live-dot"></span><span id="cover-date">HOJE</span><span class="cover-date-sep">·</span><span id="cover-weekday">SEU RITMO</span></div>
+                  <h2>O dia acontece<br />em pequenos passos.</h2>
+                  <p>Guarde o que você quer lembrar.</p>
+                  <button class="cover-link" type="button" data-open="moment-dialog">Registrar um momento <svg><use href="#i-arrow"></use></svg></button>
+                </div>
+                <div class="cover-photo-layer" id="cover-photo-layer" aria-hidden="true"></div>
+              </section>
+
+              <section class="media-card panel" aria-labelledby="media-title">
+                <div class="panel-heading">
+                  <div><p class="eyebrow">REGISTROS VISUAIS</p><h2 id="media-title">Fotos e vídeos</h2></div>
+                  <button class="button button-soft button-small" type="button" data-open="media-dialog"><svg><use href="#i-plus"></use></svg><span>Adicionar mídia</span></button>
+                </div>
+                <div class="media-grid" id="media-grid"></div>
+              </section>
+
+              <section class="intentions-card panel" aria-labelledby="intentions-title">
+                <div class="panel-heading">
+                  <div><p class="eyebrow">O QUE IMPORTA HOJE</p><h2 id="intentions-title">Planos do dia</h2></div>
+                  <button class="button button-soft button-small" type="button" data-open="task-dialog"><svg><use href="#i-plus"></use></svg><span>Adicionar plano</span></button>
+                </div>
+                <div class="plan-summary"><span id="plan-count">0 planos</span><span class="summary-divider"></span><span id="done-count">0 concluídos</span></div>
+                <div class="progress-track" aria-hidden="true"><span id="progress-fill"></span></div>
+                <ul class="task-list" id="task-list"></ul>
+              </section>
+
+              <section class="timeline-card panel" aria-labelledby="timeline-title">
+                <div class="panel-heading">
+                  <div><p class="eyebrow">AO LONGO DO DIA</p><h2 id="timeline-title">Momentos guardados</h2></div>
+                  <button class="icon-button" type="button" data-open="moment-dialog" aria-label="Adicionar momento"><svg><use href="#i-plus"></use></svg></button>
+                </div>
+                <ol class="timeline-list" id="timeline-list"></ol>
+              </section>
+            </div>
+
+            <aside class="right-column">
+              <section class="reflection-card panel" aria-labelledby="reflection-title">
+                <div class="reflection-top"><span class="reflection-symbol"><svg><use href="#i-book"></use></svg></span><span class="reflection-label">FECHAMENTO DO DIA</span></div>
+                <h2 id="reflection-title">O que você leva de hoje?</h2>
+                <p class="reflection-copy">Uma frase já ajuda a perceber o que mudou.</p>
+                <form id="reflection-form">
+                  <label class="visually-hidden" for="reflection-text">Sua reflexão do dia</label>
+                  <textarea id="reflection-text" rows="4" maxlength="800" placeholder="Escreva para você mesmo…"></textarea>
+                  <div class="reflection-footer"><span id="reflection-status">Só você verá este registro.</span><button class="button button-dark button-small" type="submit">Guardar reflexão</button></div>
+                </form>
+              </section>
+
+              <section class="comparison-card panel" aria-labelledby="comparison-title">
+                <div class="panel-heading compact-heading"><div><p class="eyebrow">INTENÇÃO E AÇÃO</p><h2 id="comparison-title">Seu dia, sem nota</h2></div><span class="comparison-mark">↗</span></div>
+                <p class="comparison-copy" id="comparison-copy">Quando você criar planos, o Pluto vai mostrar o que conseguiu fazer.</p>
+                <div class="comparison-rows">
+                  <div class="comparison-row"><span>Planejado</span><strong id="comparison-planned">0</strong><i class="comparison-line"><b id="planned-line"></b></i></div>
+                  <div class="comparison-row"><span>Feito</span><strong id="comparison-done">0</strong><i class="comparison-line"><b id="done-line"></b></i></div>
+                </div>
+                <p class="comparison-foot">Um retrato do dia, sem pontuação.</p>
+              </section>
+
+              <section class="privacy-note"><span class="privacy-icon"><svg><use href="#i-cloud"></use></svg></span><div><strong>Seu diário é privado</strong><p id="privacy-copy">Nesta versão, os registros ficam salvos neste aparelho.</p></div></section>
+            </aside>
+          </div>
+        </section>
+
+        <section class="view-section history-view" id="view-history" aria-labelledby="history-title" hidden>
+          <div class="page-heading">
+            <div><p class="eyebrow">SEU CAMINHO</p><h1 id="history-title">Histórico</h1><p class="page-subtitle">Releia os planos, momentos e reflexões que registrou.</p></div>
+            <button class="button button-primary" type="button" data-view="today"><svg><use href="#i-arrow"></use></svg><span>Voltar ao meu dia</span></button>
+          </div>
+          <div class="history-toolbar"><span id="history-count">0 dias registrados</span><span class="history-range">Seus registros neste aparelho</span></div>
+          <div class="history-list" id="history-list"></div>
+        </section>
+
+        <section class="view-section profile-view" id="view-profile" aria-labelledby="settings-title" hidden>
+          <div class="page-heading">
+            <div><p class="eyebrow">SEU ESPAÇO</p><h1 id="settings-title">Perfil e conta</h1><p class="page-subtitle">Ajuste como o Pluto aparece para você.</p></div>
+          </div>
+          <div class="settings-grid">
+            <section class="settings-card panel">
+              <div class="panel-heading"><div><p class="eyebrow">IDENTIDADE</p><h2>Seu perfil</h2></div><span class="settings-icon"><svg><use href="#i-user"></use></svg></span></div>
+              <form id="profile-form" class="profile-form">
+                <label for="name-field">Como quer ser chamado?</label>
+                <input id="name-field" name="name" type="text" maxlength="40" placeholder="Seu nome" />
+                <label for="about-field">Uma intenção para este momento</label>
+                <textarea id="about-field" name="about" maxlength="160" rows="3" placeholder="Ex.: cuidar melhor do meu tempo"></textarea>
+                <button class="button button-primary" type="submit">Guardar perfil</button>
+              </form>
+            </section>
+            <section class="settings-card account-card panel">
+              <div class="panel-heading"><div><p class="eyebrow">CONTA PLUTO</p><h2>Sincronização</h2></div><span class="account-icon"><svg><use href="#i-cloud"></use></svg></span></div>
+              <div class="account-status"><span class="status-pill"><i></i> Ainda não conectada</span></div>
+              <p>Seu pedido de sincronizar entre dispositivos está anotado. Esta primeira versão salva os dados neste navegador; uma conta real precisa de um serviço de autenticação e armazenamento.</p>
+              <button class="button button-soft account-login-button" id="open-auth" type="button">Entrar ou criar conta</button>
+              <div class="account-foot"><span>Seus registros continuam privados neste aparelho.</span><svg><use href="#i-book"></use></svg></div>
+            </section>
+            <section class="settings-card data-card panel">
+              <div class="panel-heading"><div><p class="eyebrow">SEUS REGISTROS</p><h2>Leve seus dados com você</h2></div><span class="settings-icon"><svg><use href="#i-book"></use></svg></span></div>
+              <p>Exporte seus planos, momentos, reflexões e a lista das mídias. Os arquivos ficam guardados neste navegador.</p>
+              <button class="button button-soft" id="export-data" type="button"><svg><use href="#i-arrow"></use></svg><span>Exportar meus dados</span></button>
+            </section>
+          </div>
+        </section>
+      </main>
+
+      <nav class="mobile-nav" aria-label="Navegação principal">
+        <button class="mobile-nav-item is-active" type="button" data-view="today" aria-current="page"><svg><use href="#i-grid"></use></svg><span>Meu dia</span></button>
+        <button class="mobile-nav-item" type="button" data-view="history"><svg><use href="#i-calendar"></use></svg><span>Histórico</span></button>
+        <button class="mobile-nav-item" type="button" data-view="profile"><svg><use href="#i-user"></use></svg><span>Perfil</span></button>
+      </nav>
+    </div>
+
+    <dialog class="entry-dialog" id="task-dialog" aria-labelledby="task-dialog-title">
+      <form method="dialog" class="dialog-dismiss"><button class="icon-button" aria-label="Fechar"><svg><use href="#i-close"></use></svg></button></form>
+      <form id="task-form" class="dialog-form">
+        <p class="eyebrow">INTENÇÃO DO DIA</p><h2 id="task-dialog-title">O que quer fazer?</h2>
+        <label for="task-input">Plano</label><input id="task-input" name="task" type="text" maxlength="120" placeholder="Ex.: caminhar por 20 minutos" required />
+        <p class="dialog-hint">Um plano seu, no tamanho que fizer sentido.</p>
+        <button class="button button-primary" type="submit">Adicionar ao dia</button>
+      </form>
+    </dialog>
+
+    <dialog class="entry-dialog" id="moment-dialog" aria-labelledby="moment-dialog-title">
+      <form method="dialog" class="dialog-dismiss"><button class="icon-button" aria-label="Fechar"><svg><use href="#i-close"></use></svg></button></form>
+      <form id="moment-form" class="dialog-form">
+        <p class="eyebrow">REGISTRO PESSOAL</p><h2 id="moment-dialog-title">O que aconteceu?</h2>
+        <label for="moment-input">Momento</label><textarea id="moment-input" name="moment" rows="4" maxlength="500" placeholder="Escreva uma lembrança, uma ideia ou algo que fez…" required></textarea>
+        <label for="moment-mood">Como você estava?</label>
+        <select id="moment-mood" name="mood"><option value="">Prefiro não marcar</option><option>Presente</option><option>Animado</option><option>Tranquilo</option><option>Cansado</option><option>Desafiado</option></select>
+        <button class="button button-primary" type="submit">Guardar momento</button>
+      </form>
+    </dialog>
+
+    <dialog class="entry-dialog" id="media-dialog" aria-labelledby="media-dialog-title">
+      <form method="dialog" class="dialog-dismiss"><button class="icon-button" aria-label="Fechar"><svg><use href="#i-close"></use></svg></button></form>
+      <form id="media-form" class="dialog-form">
+        <p class="eyebrow">REGISTRO VISUAL</p><h2 id="media-dialog-title">Guarde esse momento</h2>
+        <label for="media-file">Foto ou vídeo</label><input id="media-file" name="file" type="file" accept="image/*,video/*" required />
+        <p class="dialog-hint">Um vídeo seu fazendo algo que planejou, ou uma imagem que queira lembrar. Até 100 MB.</p>
+        <label for="media-plan">Plano relacionado</label><select id="media-plan" name="plan"><option value="">Sem plano associado</option></select>
+        <label for="media-caption">Uma nota para você</label><textarea id="media-caption" name="caption" rows="3" maxlength="180" placeholder="O que você quer lembrar deste registro?"></textarea>
+        <button class="button button-primary" type="submit">Guardar no meu dia</button>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

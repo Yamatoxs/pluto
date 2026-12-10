@@ -1,0 +1,14 @@
+{
+  "name": "Pluto — seu diário pessoal",
+  "short_name": "Pluto",
+  "description": "Registre sua rotina e feche o dia com uma reflexão.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f5fb",
+  "theme_color": "#2d1b4e",
+  "icons": [
+    { "src": "logo/pluto-color-2048.png", "sizes": "2048x2048", "type": "image/png", "purpose": "any" }
+  ]
+}
