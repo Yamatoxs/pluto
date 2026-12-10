@@ -2,7 +2,7 @@
 
 PWA de diário pessoal para planejar o dia, registrar momentos, guardar fotos e vídeos de uma atividade e fazer uma reflexão no fim do dia.
 
-A primeira tela oferece **Entrar** e **Criar conta**, seguindo a composição da referência de login. A autenticação ainda precisa ser conectada ao Supabase; enquanto isso, **Continuar sem conta** abre o modo local.
+A tela inicial oferece **Entrar**, **Criar conta** e recuperação de senha pelo Supabase. Também é possível **Continuar sem conta**; nesse modo, os dados ficam apenas neste aparelho.
 
 ## Abrir localmente
 
@@ -10,6 +10,6 @@ Na pasta do projeto, execute `py -m http.server 8000` e abra `http://localhost:8
 
 ## Dados e sincronização
 
-Esta primeira versão guarda planos, momentos e reflexões no armazenamento local do navegador; fotos de perfil ficam nesse armazenamento e arquivos de mídia ficam no IndexedDB do navegador. A exportação de dados fica em **Meu perfil** e inclui os metadados das mídias, não os arquivos de vídeo.
+Com uma conta, planos, momentos, reflexões, perfil e metadados das mídias sincronizam em uma tabela privada do Supabase. Fotos e vídeos são enviados ao bucket privado `pluto-private`; cada usuário acessa somente os próprios registros e arquivos. Sem conta, os registros e arquivos ficam no aparelho. A primeira entrada em uma conta oferece copiar os registros locais existentes.
 
-A criação de contas e a sincronização entre dispositivos ainda não estão conectadas. Para preparar o backend, siga [supabase/README.md](supabase/README.md) e execute [supabase/schema.sql](supabase/schema.sql) no SQL Editor do projeto. Depois, conecte a URL e a chave pública do projeto ao app; nunca use a `service_role` no navegador.
+Para preparar o backend, siga [supabase/README.md](supabase/README.md) e execute [supabase/schema.sql](supabase/schema.sql) no SQL Editor do projeto. O arquivo `supabase-config.js` contém a URL e a chave pública de cliente; nunca use a `service_role` no navegador.

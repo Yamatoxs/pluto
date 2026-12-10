@@ -10,6 +10,7 @@
     <link rel="apple-touch-icon" href="logo/pluto-color-2048.png" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="styles.css" />
+    <script src="supabase-config.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -65,7 +66,7 @@
                 <label for="auth-name">Como quer ser chamado?</label>
                 <input id="auth-name" name="name" type="text" maxlength="40" autocomplete="name" placeholder="Seu nome" />
               </div>
-              <div class="auth-field">
+              <div class="auth-field" id="auth-email-group">
                 <label for="auth-email">E-mail</label>
                 <input id="auth-email" name="email" type="email" autocomplete="email" placeholder="voce@email.com" required />
               </div>
@@ -73,14 +74,18 @@
                 <label for="auth-password">Senha</label>
                 <input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" placeholder="Pelo menos 8 caracteres" required />
               </div>
+              <div class="auth-field" id="auth-confirm-group" hidden>
+                <label for="auth-confirm-password">Repita a nova senha</label>
+                <input id="auth-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Digite a senha novamente" />
+              </div>
               <button class="auth-forgot" id="auth-forgot" type="button">Esqueci minha senha</button>
               <button class="button button-primary auth-submit" id="auth-submit" type="submit">Entrar</button>
               <button class="auth-back-login" id="auth-back-login" type="button" hidden>Voltar para entrar</button>
             </form>
 
-            <div class="auth-divider"><span>ou</span></div>
+            <div class="auth-divider" id="auth-divider"><span>ou</span></div>
             <button class="button button-soft auth-local" id="continue-local" type="button">Continuar sem conta</button>
-            <p class="auth-footnote">Sem conta, seus registros ficam neste aparelho. A sincronização será ativada ao conectar o Supabase.</p>
+            <p class="auth-footnote">Sem conta, seus registros ficam neste aparelho. Entre para sincronizar entre dispositivos.</p>
           </div>
         </section>
       </div>
@@ -104,7 +109,7 @@
         </nav>
         <div class="sidebar-bottom">
           <span class="sync-dot" aria-hidden="true"></span>
-          <span class="sidebar-note">Salvo neste aparelho</span>
+          <span class="sidebar-note" id="sidebar-sync-label">Salvo neste aparelho</span>
           <button class="avatar-button" type="button" data-view="profile" aria-label="Abrir meu perfil">P</button>
         </div>
       </aside>
@@ -251,14 +256,15 @@
             </section>
             <section class="settings-card account-card panel">
               <div class="panel-heading"><div><p class="eyebrow">CONTA PLUTO</p><h2>Sincronização</h2></div><span class="account-icon"><svg><use href="#i-cloud"></use></svg></span></div>
-              <div class="account-status"><span class="status-pill"><i></i> Ainda não conectada</span></div>
-              <p>Seu pedido de sincronizar entre dispositivos está anotado. Esta primeira versão salva os dados neste navegador; uma conta real precisa de um serviço de autenticação e armazenamento.</p>
+              <div class="account-status"><span class="status-pill" id="account-pill"><i></i> Ainda não conectada</span></div>
+              <p id="account-description">Entre para manter seus planos, momentos, reflexões e mídias sincronizados entre dispositivos.</p>
               <button class="button button-soft account-login-button" id="open-auth" type="button">Entrar ou criar conta</button>
-              <div class="account-foot"><span>Seus registros continuam privados neste aparelho.</span><svg><use href="#i-book"></use></svg></div>
+              <button class="button button-soft account-login-button" id="sign-out" type="button" hidden>Sair da conta</button>
+              <div class="account-foot"><span id="account-foot-text">Seus registros locais ficam neste aparelho.</span><svg><use href="#i-book"></use></svg></div>
             </section>
             <section class="settings-card data-card panel">
               <div class="panel-heading"><div><p class="eyebrow">SEUS REGISTROS</p><h2>Leve seus dados com você</h2></div><span class="settings-icon"><svg><use href="#i-book"></use></svg></span></div>
-              <p>Exporte seus planos, momentos, reflexões e a lista das mídias. Os arquivos ficam guardados neste navegador.</p>
+              <p>Exporte seus planos, momentos, reflexões e os dados das mídias. Os arquivos de foto e vídeo não entram no JSON.</p>
               <button class="button button-soft" id="export-data" type="button"><svg><use href="#i-arrow"></use></svg><span>Exportar meus dados</span></button>
             </section>
           </div>

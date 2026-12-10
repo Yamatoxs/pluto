@@ -1,37 +1,361 @@
 const STORAGE_KEY = "pluto-diary-v1";
 const MEDIA_DB_NAME = "pluto-media-v1";
 const LOCAL_MODE_KEY = "pluto-local-mode";
+const SUPABASE_BUCKET = "pluto-private";
 const MAX_IMAGE_SIDE = 900;
 const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
 const views = ["today", "history", "profile"];
 const defaultState = { profile: { name: "", about: "", photo: "", cover: "" }, days: {} };
-let state = readState();
+let stateScope = "guest";
+let state = readState(stateScope);
 let activeDate = dateKey(new Date());
 let deferredInstallPrompt = null;
 let toastTimer;
 let mediaDatabase;
 let mediaRenderId = 0;
 let mediaUrls = [];
+let supabaseClient = null;
+let activeUser = null;
+let supabaseLoadPromise = null;
+let supabaseInitPromise = null;
+let accountActivation = null;
+let syncTimer = null;
+let syncInProgress = null;
+let syncRequested = false;
+let pendingGuestSnapshot = null;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-function readState() {
+function storageKey(scope = "guest") {
+  return scope === "guest" ? STORAGE_KEY : STORAGE_KEY + ":" + scope;
+}
+
+function readState(scope = "guest") {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    return saved && typeof saved === "object" ? { ...defaultState, ...saved, profile: { ...defaultState.profile, ...(saved.profile || {}) }, days: saved.days || {} } : structuredClone(defaultState);
+    const saved = JSON.parse(localStorage.getItem(storageKey(scope)) || "null");
+    return normalizeState(saved);
   } catch {
     return structuredClone(defaultState);
   }
 }
 
+function normalizeState(saved) {
+  if (!saved || typeof saved !== "object") return structuredClone(defaultState);
+  const days = {};
+  for (const [key, value] of Object.entries(saved.days || {})) {
+    if (!value || typeof value !== "object") continue;
+    days[key] = {
+      ...value,
+      plans: Array.isArray(value.plans) ? value.plans : [],
+      moments: Array.isArray(value.moments) ? value.moments : [],
+      media: Array.isArray(value.media) ? value.media : [],
+      reflection: typeof value.reflection === "string" ? value.reflection : ""
+    };
+  }
+  return { ...structuredClone(defaultState), ...saved, profile: { ...defaultState.profile, ...(saved.profile || {}) }, days };
+}
+
+function persistStateLocally(snapshot = state, scope = stateScope) {
+  localStorage.setItem(storageKey(scope), JSON.stringify(snapshot));
+}
+
 function saveState(message) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    persistStateLocally();
     renderAll();
+    if (!activeUser) setSyncStatus("offline");
+    else scheduleCloudSync();
     if (message) showToast(message);
   } catch {
     showToast("O navegador ficou sem espaço para salvar. Remova alguma foto e tente de novo.");
+  }
+}
+
+function loadSupabaseSdk() {
+  if (window.supabase?.createClient) return Promise.resolve(window.supabase);
+  if (supabaseLoadPromise) return supabaseLoadPromise;
+  supabaseLoadPromise = new Promise((resolve, reject) => {
+    const config = window.PLUTO_SUPABASE_CONFIG;
+    if (!config?.projectUrl || !config?.publishableKey) {
+      reject(new Error("A conexão com Supabase não está configurada."));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+    script.async = true;
+    script.onload = () => window.supabase?.createClient ? resolve(window.supabase) : reject(new Error("Não foi possível carregar a conexão."));
+    script.onerror = () => reject(new Error("Sem conexão para carregar o serviço de conta."));
+    document.head.append(script);
+  });
+  supabaseLoadPromise.catch(() => { supabaseLoadPromise = null; });
+  return supabaseLoadPromise;
+}
+
+function setAccountUi() {
+  const pill = $("#account-pill");
+  const openAuth = $("#open-auth");
+  const signOut = $("#sign-out");
+  if (!pill || !openAuth || !signOut) return;
+  const dot = document.createElement("i");
+  if (activeUser) {
+    pill.replaceChildren(dot, document.createTextNode(" Conta conectada"));
+    openAuth.hidden = true;
+    signOut.hidden = false;
+    $("#account-description").textContent = (activeUser.email || "Sua conta") + " · seus registros e mídias são sincronizados entre dispositivos.";
+    $("#account-foot-text").textContent = "Seus dados ficam privados na sua conta.";
+  } else {
+    pill.replaceChildren(dot, document.createTextNode(" Ainda não conectada"));
+    delete pill.dataset.status;
+    openAuth.hidden = false;
+    signOut.hidden = true;
+    $("#account-description").textContent = "Entre para manter seus planos, momentos, reflexões e mídias sincronizados entre dispositivos.";
+    $("#account-foot-text").textContent = "Seus registros locais ficam neste aparelho.";
+  }
+}
+
+function setSyncStatus(status) {
+  const label = $("#sidebar-sync-label");
+  const dot = $(".sync-dot");
+  const pill = $("#account-pill");
+  const labels = { busy: "Sincronizando…", success: "Sincronizado na nuvem", offline: "Salvo neste aparelho", error: "Nuvem indisponível" };
+  if (label) label.textContent = labels[status] || labels.offline;
+  if (dot) dot.dataset.status = status;
+  if (pill && activeUser) {
+    const text = status === "busy" ? " Sincronizando" : status === "success" ? " Sincronizada" : status === "error" ? " Sem sincronização" : " Conta conectada";
+    pill.replaceChildren(document.createElement("i"), document.createTextNode(text));
+    pill.dataset.status = status;
+  }
+}
+
+function scheduleCloudSync() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => void syncCurrentState(), 700);
+}
+
+function stateHasContent(value) {
+  const snapshot = normalizeState(value);
+  if (snapshot.profile.name || snapshot.profile.about || snapshot.profile.photo || snapshot.profile.cover) return true;
+  return stateHasDiaryRecords(snapshot);
+}
+
+function stateHasDiaryRecords(value) {
+  const snapshot = normalizeState(value);
+  return Object.values(snapshot.days).some((day) =>
+    day.reflection || day.plans.some((record) => !record.deletedAt) || day.moments.some((record) => !record.deletedAt) || day.media.some((record) => !record.deletedAt)
+  );
+}
+
+function recordTime(record) {
+  return Date.parse(record?.updatedAt || record?.createdAt || record?.created_at || "") || 0;
+}
+
+function mergeRecords(localRecords = [], cloudRecords = []) {
+  const byId = new Map();
+  for (const record of [...localRecords, ...cloudRecords]) {
+    if (!record?.id) continue;
+    const current = byId.get(record.id);
+    if (!current || recordTime(record) >= recordTime(current)) byId.set(record.id, record);
+  }
+  return [...byId.values()];
+}
+
+function mergeStates(localValue, cloudValue) {
+  const local = normalizeState(localValue);
+  const cloud = normalizeState(cloudValue);
+  const profile = recordTime(cloud.profile) >= recordTime(local.profile) ? cloud.profile : local.profile;
+  const days = {};
+  for (const key of new Set([...Object.keys(local.days), ...Object.keys(cloud.days)])) {
+    const localDay = local.days[key] || {};
+    const cloudDay = cloud.days[key] || {};
+    const localReflectionTime = Date.parse(localDay.reflectionUpdatedAt || "") || 0;
+    const cloudReflectionTime = Date.parse(cloudDay.reflectionUpdatedAt || "") || 0;
+    days[key] = {
+      ...localDay,
+      ...cloudDay,
+      plans: mergeRecords(localDay.plans, cloudDay.plans),
+      moments: mergeRecords(localDay.moments, cloudDay.moments),
+      media: mergeRecords(localDay.media, cloudDay.media),
+      reflection: cloudReflectionTime >= localReflectionTime ? (cloudDay.reflection || "") : (localDay.reflection || ""),
+      reflectionUpdatedAt: cloudReflectionTime >= localReflectionTime ? cloudDay.reflectionUpdatedAt : localDay.reflectionUpdatedAt
+    };
+  }
+  return { ...local, ...cloud, profile, days };
+}
+
+async function synchronizeMedia(userId, snapshot) {
+  const storage = supabaseClient.storage.from(SUPABASE_BUCKET);
+  for (const [entryDate, day] of Object.entries(snapshot.days)) {
+    for (const record of day.media || []) {
+      if (record.deletedAt) {
+        if (record.objectPath) await storage.remove([record.objectPath]);
+        await deleteMediaFile(record.id).catch(() => {});
+        continue;
+      }
+      let file = await getMediaFile(record.id).catch(() => null);
+      if (record.objectPath && !file) {
+        const { data, error } = await storage.download(record.objectPath);
+        if (!error && data) {
+          file = data;
+          await saveMediaFile(record.id, data);
+        }
+      }
+      if (!record.objectPath && file) {
+        const suffix = (record.fileName || "").split(".").pop().replace(/[^a-z0-9]/gi, "").toLowerCase();
+        const extension = suffix && suffix !== record.fileName ? suffix : (record.type === "video" ? "mp4" : "jpg");
+        const objectPath = userId + "/" + entryDate + "/" + record.id + "." + extension;
+        const { error } = await storage.upload(objectPath, file, {
+          cacheControl: "3600",
+          upsert: true,
+          contentType: file.type || record.mimeType || "application/octet-stream"
+        });
+        if (error) throw error;
+        record.objectPath = objectPath;
+        record.updatedAt = new Date().toISOString();
+      }
+    }
+  }
+}
+
+async function syncCurrentState(guestSnapshot = null) {
+  if (!activeUser || !supabaseClient) return;
+  if (syncInProgress) {
+    syncRequested = true;
+    if (guestSnapshot) pendingGuestSnapshot = guestSnapshot;
+    return syncInProgress;
+  }
+  const syncingUser = activeUser;
+  const syncingScope = stateScope;
+  syncInProgress = (async () => {
+    setSyncStatus("busy");
+    try {
+      const { data: remote, error: readError } = await supabaseClient
+        .from("diary_snapshots")
+        .select("data")
+        .eq("user_id", syncingUser.id)
+        .maybeSingle();
+      if (readError) throw readError;
+      if (activeUser?.id !== syncingUser.id || stateScope !== syncingScope) return;
+      if (remote?.data) {
+        state = mergeStates(state, remote.data);
+        if (!stateHasDiaryRecords(state) && guestSnapshot && stateHasContent(guestSnapshot) && confirm("Este aparelho tem registros sem conta. Quer copiá-los para sua conta Pluto?")) {
+          state = mergeStates(state, guestSnapshot);
+        }
+      } else if (!stateHasDiaryRecords(state) && guestSnapshot && stateHasContent(guestSnapshot) && confirm("Este aparelho tem registros sem conta. Quer copiá-los para sua conta Pluto?")) {
+        state = mergeStates(state, guestSnapshot);
+      }
+      const syncingState = state;
+      persistStateLocally(syncingState, syncingScope);
+      renderAll();
+      await synchronizeMedia(syncingUser.id, syncingState);
+      if (activeUser?.id !== syncingUser.id || stateScope !== syncingScope) return;
+      renderAll();
+      const { error: writeError } = await supabaseClient.from("diary_snapshots").upsert({
+        user_id: syncingUser.id,
+        data: syncingState,
+        updated_at: new Date().toISOString()
+      }, { onConflict: "user_id" });
+      if (writeError) throw writeError;
+      if (activeUser?.id !== syncingUser.id || stateScope !== syncingScope) return;
+      persistStateLocally(syncingState, syncingScope);
+      setSyncStatus("success");
+    } catch (error) {
+      console.error("Pluto sync:", error);
+      if (activeUser?.id === syncingUser.id && stateScope === syncingScope) setSyncStatus("error");
+    }
+  })().finally(() => {
+    syncInProgress = null;
+    if (syncRequested) {
+      syncRequested = false;
+      const importSnapshot = pendingGuestSnapshot;
+      pendingGuestSnapshot = null;
+      void syncCurrentState(importSnapshot);
+    }
+  });
+  return syncInProgress;
+}
+
+async function activateUser(user) {
+  if (!user?.id) return;
+  if (accountActivation?.id === user.id) return accountActivation.promise;
+  if (activeUser?.id === user.id && stateScope === user.id) return;
+  const guestSnapshot = readState("guest");
+  const promise = (async () => {
+    activeUser = user;
+    stateScope = user.id;
+    state = readState(stateScope);
+    if (!state.profile.name && user.user_metadata?.display_name) {
+      state.profile.name = user.user_metadata.display_name;
+      state.profile.updatedAt = new Date().toISOString();
+    }
+    localStorage.removeItem(LOCAL_MODE_KEY);
+    $("#auth-screen").hidden = true;
+    $("#app-shell").hidden = false;
+    setAccountUi();
+    renderAll();
+    await syncCurrentState(guestSnapshot);
+  })();
+  accountActivation = { id: user.id, promise };
+  try {
+    await promise;
+  } finally {
+    if (accountActivation?.promise === promise) accountActivation = null;
+  }
+}
+
+function deactivateUser() {
+  activeUser = null;
+  stateScope = "guest";
+  state = readState("guest");
+  setAccountUi();
+  setSyncStatus("offline");
+  renderAll();
+  if (localStorage.getItem(LOCAL_MODE_KEY) === "local") {
+    $("#auth-screen").hidden = true;
+    $("#app-shell").hidden = false;
+  } else {
+    $("#app-shell").hidden = true;
+    $("#auth-screen").hidden = false;
+  }
+}
+
+async function handleAuthState(event, session) {
+  if (event === "PASSWORD_RECOVERY") {
+    $("#app-shell").hidden = true;
+    $("#auth-screen").hidden = false;
+    setAuthMode("update");
+    return;
+  }
+  if (session?.user) {
+    await activateUser(session.user);
+    return;
+  }
+  if (event === "SIGNED_OUT") deactivateUser();
+}
+
+async function initializeSupabase() {
+  if (supabaseClient) return;
+  if (supabaseInitPromise) return supabaseInitPromise;
+  supabaseInitPromise = (async () => {
+    const sdk = await loadSupabaseSdk();
+    const config = window.PLUTO_SUPABASE_CONFIG;
+    supabaseClient = sdk.createClient(config.projectUrl, config.publishableKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
+    supabaseClient.auth.onAuthStateChange((event, session) => {
+      setTimeout(() => void handleAuthState(event, session), 0);
+    });
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) throw error;
+    if (data.session?.user) await handleAuthState("INITIAL_SESSION", data.session);
+  })();
+  try {
+    await supabaseInitPromise;
+  } catch (error) {
+    console.warn("Pluto auth:", error.message);
+    if (!activeUser) setSyncStatus("offline");
+  } finally {
+    supabaseInitPromise = null;
   }
 }
 
@@ -72,7 +396,7 @@ function getCurrentWeek(date = dateFromKey(activeDate)) {
 
 function hasRecord(key) {
   const day = state.days[key];
-  return Boolean(day && ((day.plans && day.plans.length) || (day.moments && day.moments.length) || (day.media && day.media.length) || day.reflection));
+  return Boolean(day && (day.plans?.some((item) => !item.deletedAt) || day.moments?.some((item) => !item.deletedAt) || day.media?.some((item) => !item.deletedAt) || day.reflection));
 }
 
 function renderHeader() {
@@ -144,12 +468,13 @@ function renderPlans() {
   const day = dayData();
   const list = $("#task-list");
   list.replaceChildren();
-  const total = day.plans.length;
-  const done = day.plans.filter((plan) => plan.done).length;
+  const plans = day.plans.filter((plan) => !plan.deletedAt);
+  const total = plans.length;
+  const done = plans.filter((plan) => plan.done).length;
   $("#plan-count").textContent = total + (total === 1 ? " plano" : " planos");
   $("#done-count").textContent = done + " concluídos";
   $("#progress-fill").style.width = total ? (done / total * 100) + "%" : "0%";
-  day.plans.forEach((plan) => {
+  plans.forEach((plan) => {
     const item = document.createElement("li");
     item.className = "task-item" + (plan.done ? " is-done" : "");
     const checkbox = document.createElement("button");
@@ -160,6 +485,7 @@ function renderPlans() {
     checkbox.innerHTML = '<svg><use href="#i-check"></use></svg>';
     checkbox.addEventListener("click", () => {
       plan.done = !plan.done;
+      plan.updatedAt = new Date().toISOString();
       saveState(plan.done ? "Plano marcado como feito." : "Plano voltou para a lista.");
     });
     const text = document.createElement("span");
@@ -171,7 +497,8 @@ function renderPlans() {
     remove.setAttribute("aria-label", "Remover plano: " + plan.text);
     remove.innerHTML = '<svg><use href="#i-trash"></use></svg>';
     remove.addEventListener("click", () => {
-      day.plans = day.plans.filter((entry) => entry.id !== plan.id);
+      plan.deletedAt = new Date().toISOString();
+      plan.updatedAt = plan.deletedAt;
       saveState("Plano removido.");
     });
     item.append(checkbox, text, remove);
@@ -195,7 +522,7 @@ function renderMoments() {
   const day = dayData();
   const list = $("#timeline-list");
   list.replaceChildren();
-  const moments = [...day.moments].sort((a, b) => a.time.localeCompare(b.time));
+  const moments = day.moments.filter((moment) => !moment.deletedAt).sort((a, b) => a.time.localeCompare(b.time));
   moments.forEach((moment) => {
     const item = document.createElement("li");
     item.className = "timeline-item";
@@ -281,7 +608,7 @@ async function renderMedia() {
   mediaUrls = [];
   const list = $("#media-grid");
   list.replaceChildren();
-  const media = [...dayData().media].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const media = dayData().media.filter((record) => !record.deletedAt).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
   if (!media.length) {
     list.append(makeMediaEmptyState());
     return;
@@ -316,7 +643,8 @@ async function renderMedia() {
     remove.addEventListener("click", async () => {
       try {
         await deleteMediaFile(record.id);
-        dayData().media = dayData().media.filter((item) => item.id !== record.id);
+        record.deletedAt = new Date().toISOString();
+        record.updatedAt = record.deletedAt;
         saveState("Arquivo removido do seu diário.");
       } catch {
         showToast("Não foi possível remover este arquivo.");
@@ -367,7 +695,7 @@ function refreshMediaPlanOptions() {
   const select = $("#media-plan");
   const selected = select.value;
   select.replaceChildren(new Option("Sem plano associado", ""));
-  dayData().plans.forEach((plan) => select.add(new Option(plan.text, plan.id)));
+  dayData().plans.filter((plan) => !plan.deletedAt).forEach((plan) => select.add(new Option(plan.text, plan.id)));
   if ([...select.options].some((option) => option.value === selected)) select.value = selected;
 }
 
@@ -375,7 +703,9 @@ function renderReflection() {
   const day = dayData();
   const field = $("#reflection-text");
   if (document.activeElement !== field) field.value = day.reflection || "";
-  $("#reflection-status").textContent = day.reflection ? "Reflexão guardada neste aparelho." : "Só você verá este registro.";
+  $("#reflection-status").textContent = day.reflection
+    ? (activeUser ? "Reflexão guardada; sincroniza com sua conta quando houver conexão." : "Reflexão guardada neste aparelho.")
+    : "Só você verá este registro.";
 }
 
 function renderHistory() {
@@ -403,9 +733,12 @@ function renderHistory() {
     const copy = document.createElement("span");
     copy.className = "history-copy";
     const title = document.createElement("strong");
-    title.textContent = day.reflection || (day.moments && day.moments[0] && day.moments[0].text) || ((day.plans || []).length + " planos registrados");
+    const plans = (day.plans || []).filter((plan) => !plan.deletedAt);
+    const moments = (day.moments || []).filter((moment) => !moment.deletedAt);
+    const media = (day.media || []).filter((record) => !record.deletedAt);
+    title.textContent = day.reflection || (moments[0] && moments[0].text) || (plans.length + " planos registrados");
     const details = document.createElement("span");
-    details.textContent = (day.plans || []).filter((plan) => plan.done).length + " de " + (day.plans || []).length + " planos feitos · " + (day.moments || []).length + " momentos · " + (day.media || []).length + " mídias";
+    details.textContent = plans.filter((plan) => plan.done).length + " de " + plans.length + " planos feitos · " + moments.length + " momentos · " + media.length + " mídias";
     copy.append(title, details);
     const arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     arrow.setAttribute("aria-hidden", "true");
@@ -464,21 +797,30 @@ function setAuthMode(mode) {
   authMode = mode;
   const signup = mode === "signup";
   const reset = mode === "reset";
-  $("#auth-title").textContent = signup ? "Crie seu Pluto" : reset ? "Recupere sua senha" : "Entre no seu Pluto";
+  const update = mode === "update";
+  $("#auth-title").textContent = signup ? "Crie seu Pluto" : reset ? "Recupere sua senha" : update ? "Escolha uma nova senha" : "Entre no seu Pluto";
   $("#auth-description").textContent = signup
     ? "Crie seu espaço pessoal para acompanhar a rotina."
     : reset
       ? "Informe seu e-mail para receber um link de recuperação."
-      : "Acompanhe sua rotina e volte aos seus registros quando quiser.";
+      : update
+        ? "Crie uma senha nova para voltar aos seus registros."
+        : "Acompanhe sua rotina e volte aos seus registros quando quiser.";
+  $("#auth-switch").hidden = reset || update;
   $("#auth-name-group").hidden = !signup;
   $("#auth-name").required = signup;
+  $("#auth-email-group").hidden = update;
+  $("#auth-email").required = !update;
   $("#auth-password-group").hidden = reset;
   $("#auth-password").required = !reset;
-  $("#auth-password").autocomplete = signup ? "new-password" : "current-password";
-  $("#auth-switch").hidden = reset;
-  $("#auth-forgot").hidden = signup || reset;
-  $("#auth-back-login").hidden = !reset;
-  $("#auth-submit").textContent = signup ? "Criar conta" : reset ? "Enviar link" : "Entrar";
+  $("#auth-password").autocomplete = signup || update ? "new-password" : "current-password";
+  $("#auth-confirm-group").hidden = !update;
+  $("#auth-confirm-password").required = update;
+  $("#auth-forgot").hidden = signup || reset || update;
+  $("#auth-back-login").hidden = !reset && !update;
+  $("#auth-submit").textContent = signup ? "Criar conta" : reset ? "Enviar link" : update ? "Salvar nova senha" : "Entrar";
+  $("#auth-divider").hidden = update;
+  $("#continue-local").hidden = update;
   $$('[data-auth-mode]').forEach((button) => {
     const active = button.dataset.authMode === mode;
     button.classList.toggle("is-active", active);
@@ -503,6 +845,7 @@ function showAuthScreen() {
 }
 
 function continueLocally() {
+  if (activeUser) return;
   localStorage.setItem(LOCAL_MODE_KEY, "local");
   $("#auth-screen").hidden = true;
   $("#app-shell").hidden = false;
@@ -553,13 +896,88 @@ $$('[data-open]').forEach((button) => button.addEventListener("click", () => {
 }));
 $("#continue-local").addEventListener("click", continueLocally);
 $("#open-auth").addEventListener("click", showAuthScreen);
+$("#sign-out").addEventListener("click", async () => {
+  if (!supabaseClient) return;
+  const button = $("#sign-out");
+  button.disabled = true;
+  try {
+    if (syncInProgress) {
+      button.textContent = "Sincronizando…";
+      await syncInProgress;
+    }
+    const { error } = await supabaseClient.auth.signOut();
+    if (error) throw error;
+    deactivateUser();
+  } catch {
+    showToast("Não foi possível sair da conta. Tente novamente.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Sair da conta";
+  }
+});
 $("#auth-forgot").addEventListener("click", () => setAuthMode("reset"));
 $("#auth-back-login").addEventListener("click", () => setAuthMode("login"));
 $("#auth-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  showAuthFeedback(authMode === "reset"
-    ? "A recuperação por e-mail será ativada quando o Supabase estiver conectado."
-    : "A conta ainda não está conectada. Configure o projeto Supabase para entrar ou criar uma conta.");
+  const form = event.currentTarget;
+  const submit = $("#auth-submit");
+  const email = $("#auth-email").value.trim();
+  const password = $("#auth-password").value;
+  const name = $("#auth-name").value.trim();
+  const friendlyAuthError = (error) => {
+    const message = String(error?.message || "").toLowerCase();
+    if (message.includes("invalid login credentials")) return "E-mail ou senha não conferem.";
+    if (message.includes("already registered") || message.includes("already been registered")) return "Já existe uma conta com este e-mail. Tente entrar.";
+    if (message.includes("email not confirmed")) return "Confirme seu e-mail pelo link enviado antes de entrar.";
+    if (message.includes("password") && (message.includes("least") || message.includes("short"))) return "Use uma senha com pelo menos 8 caracteres.";
+    if (message.includes("rate limit") || message.includes("too many requests")) return "Muitas tentativas. Aguarde um pouco e tente novamente.";
+    return error?.message || "Não foi possível concluir. Tente novamente.";
+  };
+  void (async () => {
+    submit.disabled = true;
+    submit.textContent = "Aguarde…";
+    try {
+      await initializeSupabase();
+      if (!supabaseClient) throw new Error("Não foi possível conectar ao Supabase. Confira sua internet e tente novamente.");
+      if (authMode === "signup") {
+        const { data, error } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: { data: { display_name: name }, emailRedirectTo: location.origin + location.pathname }
+        });
+        if (error) throw error;
+        if (data.session?.user) await activateUser(data.session.user);
+        else showAuthFeedback("Enviamos um link de confirmação para seu e-mail. Abra-o para ativar sua conta e entrar no Pluto.");
+      } else if (authMode === "reset") {
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+          redirectTo: location.origin + location.pathname
+        });
+        if (error) throw error;
+        showAuthFeedback("Se esse e-mail tiver uma conta, enviaremos um link para recuperar a senha.");
+      } else if (authMode === "update") {
+        const confirmation = $("#auth-confirm-password").value;
+        if (password !== confirmation) throw new Error("As senhas não conferem.");
+        const { data, error } = await supabaseClient.auth.updateUser({ password });
+        if (error) throw error;
+        if (data.user) await activateUser(data.user);
+        showToast("Senha atualizada.");
+      } else {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        if (data.session?.user) await activateUser(data.session.user);
+      }
+    } catch (error) {
+      showAuthFeedback(friendlyAuthError(error));
+    } finally {
+      submit.disabled = false;
+      submit.textContent = authMode === "signup" ? "Criar conta" : authMode === "reset" ? "Enviar link" : authMode === "update" ? "Salvar nova senha" : "Entrar";
+      if (authMode === "login" || authMode === "signup") $("#auth-password").value = "";
+      if (authMode === "update") {
+        $("#auth-password").value = "";
+        $("#auth-confirm-password").value = "";
+      }
+    }
+  })();
 });
 $$('[data-upload]').forEach((button) => button.addEventListener("click", () => $("#" + button.dataset.upload).click()));
 
@@ -567,7 +985,7 @@ $("#task-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const text = $("#task-input").value.trim();
   if (!text) return;
-  dayData().plans.push({ id: crypto.randomUUID(), text, done: false });
+  dayData().plans.push({ id: crypto.randomUUID(), text, done: false, updatedAt: new Date().toISOString() });
   saveState("Plano adicionado ao seu dia.");
   event.currentTarget.reset();
   closeDialog(event.currentTarget);
@@ -578,7 +996,7 @@ $("#moment-form").addEventListener("submit", (event) => {
   const text = $("#moment-input").value.trim();
   if (!text) return;
   const time = formatDate(new Date(), { hour: "2-digit", minute: "2-digit" });
-  dayData().moments.push({ id: crypto.randomUUID(), text, mood: $("#moment-mood").value, time });
+  dayData().moments.push({ id: crypto.randomUUID(), text, mood: $("#moment-mood").value, time, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
   saveState("Momento guardado no seu diário.");
   event.currentTarget.reset();
   closeDialog(event.currentTarget);
@@ -613,7 +1031,8 @@ $("#media-form").addEventListener("submit", async (event) => {
       sizeBytes: file.size,
       activityLabel: plan ? plan.text : "",
       caption: $("#media-caption").value.trim(),
-      createdAt: new Date().toISOString()
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     });
     saveState("Mídia guardada no seu dia.");
     form.reset();
@@ -629,6 +1048,7 @@ $("#media-form").addEventListener("submit", async (event) => {
 $("#reflection-form").addEventListener("submit", (event) => {
   event.preventDefault();
   dayData().reflection = $("#reflection-text").value.trim();
+  dayData().reflectionUpdatedAt = new Date().toISOString();
   saveState("Reflexão guardada.");
 });
 
@@ -636,12 +1056,14 @@ $("#profile-form").addEventListener("submit", (event) => {
   event.preventDefault();
   state.profile.name = $("#name-field").value.trim();
   state.profile.about = $("#about-field").value.trim();
+  state.profile.updatedAt = new Date().toISOString();
   saveState("Perfil atualizado.");
 });
 
 $("#profile-upload").addEventListener("change", async (event) => {
   try {
     state.profile.photo = await compressImage(event.target.files[0]);
+    state.profile.updatedAt = new Date().toISOString();
     saveState("Foto de perfil atualizada.");
   } catch (error) { showToast(error.message); }
   event.target.value = "";
@@ -650,6 +1072,7 @@ $("#profile-upload").addEventListener("change", async (event) => {
 $("#cover-upload").addEventListener("change", async (event) => {
   try {
     state.profile.cover = await compressImage(event.target.files[0]);
+    state.profile.updatedAt = new Date().toISOString();
     saveState("Capa do perfil atualizada.");
   } catch (error) { showToast(error.message); }
   event.target.value = "";
@@ -663,7 +1086,7 @@ $("#export-data").addEventListener("click", () => {
   link.download = "pluto-meus-registros-" + dateKey(new Date()) + ".json";
   link.click();
   URL.revokeObjectURL(url);
-  showToast("Lista dos seus registros exportada. Os arquivos de mídia continuam no aparelho.");
+  showToast("Lista dos seus registros exportada. Fotos e vídeos não entram no arquivo JSON.");
 });
 
 $$('dialog').forEach((dialog) => {
@@ -702,4 +1125,9 @@ if (localStorage.getItem(LOCAL_MODE_KEY) === "local") {
   $("#app-shell").hidden = true;
 }
 
+setAccountUi();
+setSyncStatus("offline");
 renderAll();
+void initializeSupabase();
+window.addEventListener("online", () => { if (activeUser) void syncCurrentState(); });
+window.addEventListener("focus", () => { if (activeUser) void syncCurrentState(); });

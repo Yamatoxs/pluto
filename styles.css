@@ -88,6 +88,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .nav-item.is-active::before { position: absolute; left: -12px; top: 18px; width: 3px; height: 30px; border-radius: 4px; background: #c887e0; content: ""; }
 .sidebar-bottom { display: grid; justify-items: center; gap: 9px; margin-top: auto; }
 .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: #b3c7ae; box-shadow: 0 0 0 4px rgb(179 199 174 / 12%); }
+.sync-dot[data-status="busy"] { background: #d6a765; }
+.sync-dot[data-status="error"] { background: #c47b88; }
 .sidebar-note { max-width: 66px; color: #b8a9c5; font-size: 9px; line-height: 1.35; text-align: center; }
 .avatar-button, .avatar-small { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid rgb(255 255 255 / 36%); border-radius: 50%; color: var(--pluto-deep); background: #e9d9f0; font-weight: 700; }
 .avatar-button { margin-top: 6px; cursor: pointer; }
@@ -322,6 +324,10 @@ textarea::placeholder, input::placeholder { color: #b2a7b8; }
 .account-status { margin: 20px 0 12px; }
 .status-pill { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid #ebd9c5; border-radius: 999px; color: #90744f; background: #fcf7f0; font-size: 9px; font-weight: 700; }
 .status-pill i { width: 6px; height: 6px; border-radius: 50%; background: #d6a765; }
+.status-pill[data-status="success"] { border-color: #d9e6d5; color: #637c5c; background: #f5faf3; }
+.status-pill[data-status="success"] i { background: #83a575; }
+.status-pill[data-status="error"] { border-color: #ead0d5; color: #9b5363; background: #fdf4f5; }
+.status-pill[data-status="error"] i { background: #c47b88; }
 .account-card > p, .data-card > p { margin: 0; color: #7c7186; font-size: 11px; line-height: 1.65; }
 .account-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; padding-top: 14px; border-top: 1px solid #e9e1ec; color: #9b90a2; font-size: 9px; line-height: 1.45; }
 .account-login-button { margin-top: 16px; }

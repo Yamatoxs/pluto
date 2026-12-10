@@ -55,6 +55,13 @@ create table if not exists public.daily_media (
   created_at timestamptz not null default now()
 );
 
+-- The PWA keeps its full day-by-day state in one private JSON snapshot per account.
+create table if not exists public.diary_snapshots (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
 create index if not exists daily_plans_user_date_idx on public.daily_plans (user_id, entry_date, created_at);
 create index if not exists daily_moments_user_date_idx on public.daily_moments (user_id, entry_date, happened_at);
 create index if not exists daily_media_user_date_idx on public.daily_media (user_id, entry_date, created_at);
@@ -85,6 +92,11 @@ create trigger daily_reflections_set_updated_at
 before update on public.daily_reflections
 for each row execute function public.set_updated_at();
 
+drop trigger if exists diary_snapshots_set_updated_at on public.diary_snapshots;
+create trigger diary_snapshots_set_updated_at
+before update on public.diary_snapshots
+for each row execute function public.set_updated_at();
+
 -- Create a profile automatically when Supabase Auth creates an account.
 create or replace function public.handle_new_user()
 returns trigger
@@ -110,11 +122,30 @@ alter table public.daily_plans enable row level security;
 alter table public.daily_moments enable row level security;
 alter table public.daily_reflections enable row level security;
 alter table public.daily_media enable row level security;
+alter table public.diary_snapshots enable row level security;
 
 revoke all on table public.profiles, public.daily_plans, public.daily_moments, public.daily_reflections, public.daily_media from public, anon, authenticated;
+revoke all on table public.diary_snapshots from public, anon, authenticated;
 grant usage on schema public to authenticated;
 grant select, update on table public.profiles to authenticated;
 grant select, insert, update, delete on table public.daily_plans, public.daily_moments, public.daily_reflections, public.daily_media to authenticated;
+grant select, insert, update on table public.diary_snapshots to authenticated;
+
+drop policy if exists diary_snapshots_read_own on public.diary_snapshots;
+create policy diary_snapshots_read_own on public.diary_snapshots
+for select to authenticated
+using ((select auth.uid()) = user_id);
+
+drop policy if exists diary_snapshots_insert_own on public.diary_snapshots;
+create policy diary_snapshots_insert_own on public.diary_snapshots
+for insert to authenticated
+with check ((select auth.uid()) = user_id);
+
+drop policy if exists diary_snapshots_update_own on public.diary_snapshots;
+create policy diary_snapshots_update_own on public.diary_snapshots
+for update to authenticated
+using ((select auth.uid()) = user_id)
+with check ((select auth.uid()) = user_id);
 
 drop policy if exists profiles_read_own on public.profiles;
 create policy profiles_read_own on public.profiles

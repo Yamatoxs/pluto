@@ -1,5 +1,5 @@
-const CACHE_NAME = "pluto-static-v3";
-const CORE_FILES = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest", "./logo/pluto-color.svg", "./logo/pluto-inverse.svg", "./logo/pluto-color-2048.png"];
+const CACHE_NAME = "pluto-static-v4";
+const CORE_FILES = ["./", "./index.html", "./styles.css", "./app.js", "./supabase-config.js", "./manifest.webmanifest", "./logo/pluto-color.svg", "./logo/pluto-inverse.svg", "./logo/pluto-color-2048.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_FILES)));
