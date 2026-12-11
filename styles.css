@@ -19,10 +19,11 @@
 }
 
 * { box-sizing: border-box; }
-html { width: 100%; min-width: 0; background: var(--paper); }
-body { width: 100%; min-height: 100vh; margin: 0; overflow-x: clip; color: var(--pluto-ink); background: var(--paper); }
+html { width: 100%; min-width: 0; overflow-x: clip; background: var(--paper); }
+body { width: 100%; min-height: 100vh; margin: 0; overflow-x: clip; overscroll-behavior-x: none; color: var(--pluto-ink); background: var(--paper); }
 button, input, textarea, select { font: inherit; }
 button { color: inherit; }
+button, a, [role="button"] { touch-action: manipulation; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #b889d1; outline-offset: 3px; }
 button:disabled { cursor: not-allowed; opacity: .5; }
 .icon-library { position: absolute; width: 0; height: 0; overflow: hidden; }
@@ -426,8 +427,8 @@ textarea::placeholder, input::placeholder { color: #b2a7b8; }
   .page-heading > .button { width: 43px; min-width: 43px; height: 43px; min-height: 43px; padding: 0; border-radius: 13px; font-size: 0; }
   .page-heading > .button svg { width: 20px; height: 20px; }
   .eyebrow { margin-bottom: 7px; font-size: 8px; }
-  .week-strip { gap: 6px; margin-right: -17px; padding-right: 17px; padding-bottom: 12px; }
-  .day-chip { min-width: 61px; min-height: 52px; flex: 0 0 auto; gap: 6px; border-radius: 12px; }
+  .week-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; overflow: visible; margin: 0; padding: 1px 0 12px; }
+  .day-chip { min-width: 0; min-height: 52px; flex-direction: column; flex: initial; gap: 3px; padding: 5px 2px; border-radius: 12px; }
   .dashboard-grid { gap: 12px; }
   .left-column, .center-column, .right-column { gap: 12px; }
   .center-column { grid-row: 1; }
@@ -467,6 +468,12 @@ textarea::placeholder, input::placeholder { color: #b2a7b8; }
   .mobile-nav-item.is-active svg { stroke-width: 2; }
 }
 
+@media (pointer: coarse) {
+  .auth-field input, .profile-form input, .profile-form textarea,
+  .dialog-form input, .dialog-form textarea, .dialog-form select,
+  .reflection-card textarea { font-size: 16px; }
+}
+
 @media (max-width: 365px) {
   .app-main { padding-inline: 13px; }
   .topbar { gap: 7px; margin-right: -13px; margin-left: -13px; padding-inline: 13px; }
@@ -487,7 +494,7 @@ textarea::placeholder, input::placeholder { color: #b2a7b8; }
   .intentions-card .panel-heading .button, .media-card .panel-heading .button { margin-left: auto; }
   .media-card { padding-inline: 13px; }
   .reflection-footer { flex-wrap: wrap; }
-  .week-strip { margin-right: -13px; padding-right: 13px; }
+  .week-strip { margin-right: 0; padding-right: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
